@@ -350,8 +350,9 @@ struct APSKHostedChild: NSViewRepresentable {
 /// the width it was last laid out at, and re-invalidates whenever that width
 /// changes — the same contract as NSTextField's preferredMaxLayoutWidth
 /// update-in-layout pattern. The measurement runs the same root view in a
-/// separate NSHostingController, whose `sizeThatFits(in:)` answers for an
-/// arbitrary proposed width.
+/// shared main-thread NSHostingController, whose `sizeThatFits(in:)` answers
+/// for an arbitrary proposed width. The measuring root clears after each
+/// request so the visible host owns its content's lifetime.
 ///
 /// The default `.maxSize` sizing option is dropped: it caps the height at the
 /// content's unconstrained (single line) height at required priority, which
@@ -364,10 +365,41 @@ struct APSKHostedChild: NSViewRepresentable {
 /// its ideal width through its horizontal content-hugging priority
 /// (`HostingHelpers.host(_:hugsWidth:)`), and its content aligns itself
 /// inside any wider frame a required constraint still imposes.
+@MainActor
+final class APSKWrappingTextMeasurer {
+    static let shared = APSKWrappingTextMeasurer()
+
+    private let controller = NSHostingController(rootView: AnyView(EmptyView()))
+    private var hasActiveMeasurement = false
+
+    func sizeThatFits(rootView: AnyView, appearance: NSAppearance, in proposal: CGSize) -> CGSize {
+        precondition(Thread.isMainThread)
+        // A nested SwiftUI layout keeps the outer measurement's root intact.
+        if hasActiveMeasurement {
+            let nestedController = NSHostingController(rootView: rootView)
+            nestedController.view.appearance = appearance
+            defer { nestedController.rootView = AnyView(EmptyView()) }
+            return nestedController.sizeThatFits(in: proposal)
+        }
+
+        hasActiveMeasurement = true
+        controller.rootView = rootView
+        controller.view.appearance = appearance
+        defer {
+            controller.rootView = AnyView(EmptyView())
+            // Applying the empty root drops the previous measurement graph
+            // even while this offscreen controller stays alive for reuse.
+            _ = controller.sizeThatFits(in: .zero)
+            controller.view.appearance = nil
+            hasActiveMeasurement = false
+        }
+        return controller.sizeThatFits(in: proposal)
+    }
+}
+
 final class APSKWrappingTextHostingView: NSHostingView<AnyView> {
     private var laidOutWidth: CGFloat = 0
     private var cachedHeight: (width: CGFloat, height: CGFloat)? = nil
-    private lazy var measuringController = NSHostingController(rootView: rootView)
 
     required init(rootView: AnyView) {
         super.init(rootView: rootView)
@@ -392,8 +424,9 @@ final class APSKWrappingTextHostingView: NSHostingView<AnyView> {
         if let cached = cachedHeight, cached.width == laidOutWidth {
             return NSSize(width: ideal.width, height: cached.height)
         }
-        measuringController.rootView = rootView
-        let fitted = measuringController.sizeThatFits(
+        let fitted = APSKWrappingTextMeasurer.shared.sizeThatFits(
+            rootView: rootView,
+            appearance: effectiveAppearance,
             in: CGSize(width: laidOutWidth, height: CGFloat.greatestFiniteMagnitude)
         )
         let height = fitted.height.rounded(.up)
