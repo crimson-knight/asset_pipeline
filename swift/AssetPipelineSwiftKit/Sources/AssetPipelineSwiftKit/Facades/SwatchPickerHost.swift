@@ -13,7 +13,7 @@ private struct SwatchPickerItem {
 struct SwatchPickerHost: View {
     @ObservedObject var storage: IntStorage
     let specification: String
-    @State private var isPalettePresented = false
+    @APSKState private var isPalettePresented = false
 
     private var appearance: String { values["appearance"] as? String ?? "swatch_button" }
     private var items: [SwatchPickerItem] {

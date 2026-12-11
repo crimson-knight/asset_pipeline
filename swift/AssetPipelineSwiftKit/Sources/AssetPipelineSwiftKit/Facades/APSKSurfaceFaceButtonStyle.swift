@@ -67,7 +67,7 @@ private struct APSKSurfaceFaceButtonBody: View {
     let configuration: ButtonStyleConfiguration
     let style: APSKSurfaceFaceButtonStyle
     @Environment(\.isEnabled) private var isEnabled
-    @State private var isHovering = false
+    @APSKState private var isHovering = false
 
     private var phase: APSKSurfaceFacePhase {
         APSKSurfaceFacePhase.resolve(
