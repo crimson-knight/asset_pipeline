@@ -327,8 +327,8 @@ private struct SurfaceCraftFeedbackModifier: ViewModifier {
     }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isHovering = false
-    @State private var isPressed = false
+    @APSKState private var isHovering = false
+    @APSKState private var isPressed = false
     let style: String?
     let previewState: String?
     let cornerRadius: CGFloat
