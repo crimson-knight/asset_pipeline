@@ -1,0 +1,30 @@
+name: Pages permissions
+on:
+  pull_request:
+    paths:
+      - .github/workflows/static_docs.yml
+      - .github/workflows/check-pages-policy.yml
+permissions: {}
+jobs:
+  verify:
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Verify the deployment permissions
+        shell: ruby {0}
+        run: |
+          require 'yaml'
+          doc = YAML.safe_load(File.read('.github/workflows/static_docs.yml'))
+          events = doc['on'] || doc.fetch(true)
+          abort 'Unexpected trigger' unless events.keys.sort == %w[release workflow_dispatch] && events.dig('release','types') == ['published']
+          abort 'Expected empty default' unless doc['permissions'] == {}
+          jobs = doc.fetch('jobs')
+          abort 'Check deployment jobs' unless jobs.keys == ['deploy']
+          grants = {'contents'=>'read', 'pages'=>'write', 'id-token'=>'write'} # OIDC permission scope, secret-scan-gate:allow
+          abort 'Check deploy permissions' unless jobs.dig('deploy','permissions') == grants
+          abort 'Expected Pages environment' unless jobs.dig('deploy','environment','name') == 'github-pages'
